@@ -15,7 +15,9 @@
 
 from unittest import mock
 
+from oslo_config import cfg
 import oslo_messaging as messaging
+from oslo_messaging import conffixture
 from oslo_messaging.rpc import dispatcher
 from oslo_serialization import jsonutils
 
@@ -120,26 +122,68 @@ class TestRpc(base.TestCase):
         self.assertEqual('foo', url)
         mock_url.parse.assert_called_once_with(conf, None)
 
+    @mock.patch.object(messaging, 'Notifier', autospec=True)
+    @mock.patch.object(messaging, 'get_notification_transport', autospec=True)
+    @mock.patch.object(messaging, 'get_rpc_transport', autospec=True)
+    def test_init(self, mock_rpc, mock_notification, mock_notifier):
+        conf = mock.Mock()
+
+        rpc.init(conf)
+
+        exmods = rpc.get_allowed_exmods()
+        mock_rpc.assert_called_once_with(conf, allowed_remote_exmods=exmods)
+        mock_notification.assert_called_once_with(
+            conf, allowed_remote_exmods=exmods)
+        mock_notifier.assert_called_once_with(
+            mock_notification.return_value, serializer=mock.ANY)
+        self.assertEqual(mock_rpc.return_value, rpc.TRANSPORT)
+        self.assertEqual(mock_notifier.return_value, rpc.NOTIFIER)
+
+    def test_init_notification_transport_url(self):
+        conf = cfg.ConfigOpts()
+        conf([])
+        self.useFixture(conffixture.ConfFixture(conf))
+        conf.set_override('transport_url', 'fake://rpc-host//')
+        conf.set_override('transport_url', 'fake://notify-host//',
+                          group='oslo_messaging_notifications')
+
+        rpc.init(conf)
+
+        self.assertEqual(
+            'rpc-host', rpc.TRANSPORT._driver._url.hosts[0].hostname)
+        self.assertEqual(
+            'notify-host',
+            rpc.NOTIFIER.transport._driver._url.hosts[0].hostname)
+
     def test_cleanup_transport_null(self):
         rpc.TRANSPORT = None
+        rpc.NOTIFICATION_TRANSPORT = mock.Mock()
+        rpc.NOTIFIER = mock.Mock()
+        self.assertRaises(AssertionError, rpc.cleanup)
+
+    def test_cleanup_notification_transport_null(self):
+        rpc.TRANSPORT = mock.Mock()
+        rpc.NOTIFICATION_TRANSPORT = None
         rpc.NOTIFIER = mock.Mock()
         self.assertRaises(AssertionError, rpc.cleanup)
 
     def test_cleanup_notifier_null(self):
         rpc.TRANSPORT = mock.Mock()
+        rpc.NOTIFICATION_TRANSPORT = mock.Mock()
         rpc.NOTIFIER = None
         self.assertRaises(AssertionError, rpc.cleanup)
 
     def test_cleanup(self):
         rpc.NOTIFIER = mock.Mock()
-        rpc.TRANSPORT = mock.Mock()
-        trans_cleanup = mock.Mock()
-        rpc.TRANSPORT.cleanup = trans_cleanup
+        transport = rpc.TRANSPORT = mock.Mock()
+        notification_transport = rpc.NOTIFICATION_TRANSPORT = mock.Mock()
 
         rpc.cleanup()
 
-        trans_cleanup.assert_called_once_with()
+        transport.cleanup.assert_called_once_with()
+        notification_transport.cleanup.assert_called_once_with()
         self.assertIsNone(rpc.TRANSPORT)
+        self.assertIsNone(rpc.NOTIFICATION_TRANSPORT)
         self.assertIsNone(rpc.NOTIFIER)
 
     def test_add_extra_exmods(self):

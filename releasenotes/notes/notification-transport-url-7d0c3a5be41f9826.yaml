@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    Magnum now sends its notifications through the transport set in
+    ``[oslo_messaging_notifications] transport_url``. The option was ignored
+    before, and notifications always went to the RPC message bus. Deployments
+    that do not set it keep sending them to ``[DEFAULT] transport_url``.
