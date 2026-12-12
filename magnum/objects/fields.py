@@ -63,6 +63,16 @@ class ClusterHealthStatus(fields.Enum):
             valid_values=ClusterHealthStatus.ALL)
 
 
+class ClusterFreezeStatus(object):
+    """What the ``status`` in the ``freeze`` field of a cluster can be."""
+
+    FREEZING = 'FREEZING'
+    FROZEN = 'FROZEN'
+    UNFREEZING = 'UNFREEZING'
+
+    ALL = (FREEZING, FROZEN, UNFREEZING)
+
+
 class FederationStatus(fields.Enum):
     CREATE_IN_PROGRESS = 'CREATE_IN_PROGRESS'
     CREATE_FAILED = 'CREATE_FAILED'

@@ -89,6 +89,7 @@ class Handler(object):
     def cluster_update(self, context, cluster, node_count,
                        health_status, health_status_reason, rollback=False):
         LOG.debug('cluster_conductor cluster_update')
+        conductor_utils.ensure_not_frozen(context, cluster)
 
         osc = clients.OpenStackClients(context)
         allow_update_status = (
@@ -190,9 +191,47 @@ class Handler(object):
         cluster.save()
         return None
 
+    def cluster_freeze(self, context, uuid, reason=None):
+        LOG.debug('cluster_conductor cluster_freeze')
+        return self._freeze_or_unfreeze(
+            context, uuid, 'freeze', conductor_utils.ACTION_FREEZE,
+            reason=reason)
+
+    def cluster_unfreeze(self, context, uuid):
+        LOG.debug('cluster_conductor cluster_unfreeze')
+        return self._freeze_or_unfreeze(
+            context, uuid, 'unfreeze', conductor_utils.ACTION_UNFREEZE)
+
+    def _freeze_or_unfreeze(self, context, uuid, operation, action, **kwargs):
+        cluster = objects.Cluster.get_by_uuid(context, uuid)
+        # A cluster in any other state can be frozen: one that waits for
+        # something that never comes would otherwise run on forever.
+        if (cluster.status in (fields.ClusterStatus.DELETE_IN_PROGRESS,
+                               fields.ClusterStatus.DELETE_COMPLETE) or
+                (cluster.status == fields.ClusterStatus.CREATE_IN_PROGRESS and
+                 not cluster.stack_id)):
+            raise exception.ClusterFreezeNotAllowed(
+                cluster=uuid, status=cluster.status)
+
+        cluster_driver = driver.Driver.get_driver_for_cluster(context, cluster)
+        before = cluster.freeze_status
+        try:
+            getattr(cluster_driver, '%s_cluster' % operation)(
+                context, cluster, **kwargs)
+        except NotImplementedError:
+            raise exception.NotSupported(
+                operation=_('Freezing a cluster of this driver'))
+
+        if cluster.freeze_status != before:
+            conductor_utils.notify_about_cluster_operation(
+                context, action, taxonomy.OUTCOME_PENDING, cluster,
+                operation=operation)
+        return cluster
+
     def cluster_resize(self, context, cluster,
                        node_count, nodes_to_remove, nodegroup):
         LOG.debug('cluster_conductor cluster_resize')
+        conductor_utils.ensure_not_frozen(context, cluster)
 
         osc = clients.OpenStackClients(context)
         # NOTE(flwang): One of important user cases of /resize API is
@@ -266,6 +305,7 @@ class Handler(object):
     def cluster_upgrade(self, context, cluster, cluster_template,
                         max_batch_size, nodegroup, rollback=False):
         LOG.debug('cluster_conductor cluster_upgrade')
+        conductor_utils.ensure_not_frozen(context, cluster)
 
         # osc = clients.OpenStackClients(context)
         allow_update_status = (

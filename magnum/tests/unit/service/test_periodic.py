@@ -305,3 +305,50 @@ class PeriodicTestCase(base.TestCase):
                          self.cluster4.health_status)
         self.assertEqual({'api': 'ok', 'node-0.Ready': 'False'},
                          self.cluster4.health_status_reason)
+
+    def _run_frozen(self, task, status, before, after,
+                    status_after=cluster_status.UPDATE_COMPLETE):
+        def update_cluster_status(ctx, cluster):
+            cluster.status = status_after
+            cluster.freeze = after and {'status': after, 'at': 'now'}
+
+        self.cluster3.status = status
+        self.cluster3.freeze = {'status': before, 'at': 'now'}
+        cdriver = mock.MagicMock()
+        cdriver.update_cluster_status.side_effect = update_cluster_status
+        with mock.patch('magnum.drivers.common.driver.Driver.'
+                        'get_driver_for_cluster', return_value=cdriver), \
+                mock.patch('magnum.objects.Cluster.list',
+                           return_value=[self.cluster3]), \
+                mock.patch('oslo_service.loopingcall.FixedIntervalLoopingCall',
+                           new=fakes.FakeLoopingCall), \
+                mock.patch.object(dbapi.Connection, 'update_cluster'), \
+                mock.patch.object(dbapi.Connection, 'list_cluster_nodegroups',
+                                  mock_nodegroup_list):
+            getattr(periodic.MagnumPeriodicTasks(CONF), task)(None)
+        return [n.event_type for n in fake_notifier.NOTIFICATIONS]
+
+    def test_frozen(self):
+        self.assertEqual(['magnum.cluster.freeze'], self._run_frozen(
+            'sync_cluster_status', cluster_status.UPDATE_IN_PROGRESS,
+            'FREEZING', 'FROZEN'))
+
+    def test_still_freezing(self):
+        self.assertEqual([], self._run_frozen(
+            'sync_cluster_status', cluster_status.UPDATE_IN_PROGRESS,
+            'FREEZING', 'FREEZING', cluster_status.UPDATE_IN_PROGRESS))
+
+    def test_unfrozen(self):
+        self.assertEqual(['magnum.cluster.unfreeze'], self._run_frozen(
+            'sync_cluster_status', cluster_status.UPDATE_IN_PROGRESS,
+            'UNFREEZING', None, cluster_status.UPDATE_IN_PROGRESS))
+
+    @mock.patch('magnum.conductor.monitors.create_monitor')
+    def test_health_of_frozen_cluster(self, mock_create_monitor):
+        self.cluster3.health_status = cluster_health_status.HEALTHY
+        self.assertEqual([], self._run_frozen(
+            'sync_cluster_health_status', cluster_status.UPDATE_COMPLETE,
+            'FROZEN', 'FROZEN'))
+        mock_create_monitor.assert_not_called()
+        self.assertEqual(cluster_health_status.UNKNOWN,
+                         self.cluster3.health_status)

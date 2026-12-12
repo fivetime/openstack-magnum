@@ -130,3 +130,13 @@ user documentation.
   node_taints is a list of {key, value, effect} objects where effect is one
   of NoSchedule, PreferNoSchedule or NoExecute. Both fields are nullable
   and may be supplied on create or updated via PATCH.
+
+1.15
+----
+
+  Add freeze and unfreeze API
+
+  An administrator can freeze a cluster, which stops everything that it runs
+  and keeps all of its data, and unfreeze it. Clusters have the new fields
+  frozen, freeze_status, frozen_at and frozen_reason. A frozen cluster can be
+  read and deleted. Every other change is refused with the status 409.

@@ -351,7 +351,7 @@ class TestObject(test_base.TestCase, _TestObject):
 # For more information on object version testing, read
 # https://docs.openstack.org/magnum/latest/contributor/objects.html
 object_data = {
-    'Cluster': '1.24-6bdcd5b0ff844347274717c51e01f942',
+    'Cluster': '1.25-2e206eaa288a24324b3e9bf7f14abebd',
     'ClusterTemplate': '1.21-2d23d472f415b5e7571603a8689898e3',
     'Certificate': '1.2-64f24db0e10ad4cbd72aea21d2075a80',
     'MyObj': '1.0-34c4b1aadefd177b13f9a2f894cc23cd',

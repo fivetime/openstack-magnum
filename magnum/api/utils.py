@@ -112,6 +112,12 @@ def get_resource(resource, resource_ident):
     return resource.get_by_name(pecan.request.context, resource_ident)
 
 
+def ensure_not_frozen(cluster):
+    """Refuse a request that would change a frozen cluster."""
+    if cluster.freeze_status:
+        raise exception.ClusterFrozen(cluster=cluster.uuid)
+
+
 def get_openstack_resource(manager, resource_ident, resource_type):
     """Get the openstack resource from the uuid or logical name.
 

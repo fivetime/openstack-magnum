@@ -190,6 +190,18 @@ class Cluster(base.APIBase):
        nodes or not.
        """  # noqa: E501
 
+    frozen = wsme.wsattr(types.boolean, readonly=True)
+    """Whether the cluster is frozen, or about to be frozen or unfrozen"""
+
+    freeze_status = wsme.wsattr(wtypes.text, readonly=True)
+    """FREEZING, FROZEN, UNFREEZING, or null for a cluster that isn't frozen"""
+
+    frozen_at = wsme.wsattr(wtypes.text, readonly=True)
+    """When the cluster was frozen"""
+
+    frozen_reason = wsme.wsattr(wtypes.text, readonly=True)
+    """Why the cluster was frozen"""
+
     def __init__(self, **kwargs):
         super(Cluster, self).__init__()
         self.fields = []
@@ -238,9 +250,17 @@ class Cluster(base.APIBase):
         cluster = Cluster(**rpc_cluster.as_dict())
         parent_labels = rpc_cluster.cluster_template.labels
         use_cluster_id = pecan.request.version.minor >= 13
-        return cls._convert_with_links(
+        cluster = cls._convert_with_links(
             cluster, pecan.request.application_url, expand, parent_labels,
             use_cluster_id=use_cluster_id)
+        if pecan.request.version.minor >= 15:
+            freeze = rpc_cluster.freeze or {}
+            cluster.frozen = bool(freeze)
+            cluster.freeze_status = freeze.get('status')
+            if expand:
+                cluster.frozen_at = freeze.get('at')
+                cluster.frozen_reason = freeze.get('reason')
+        return cluster
 
     @classmethod
     def sample(cls, expand=True):
@@ -283,7 +303,9 @@ class ClusterPatchType(types.JsonPatchType):
         internal_attrs = ['/api_address', '/node_addresses',
                           '/master_addresses', '/stack_id', '/cluster_id',
                           '/ca_cert_ref', '/magnum_cert_ref',
-                          '/etcd_ca_cert_ref', '/front_proxy_ca_cert_ref']
+                          '/etcd_ca_cert_ref', '/front_proxy_ca_cert_ref',
+                          '/freeze', '/frozen', '/freeze_status',
+                          '/frozen_at', '/frozen_reason']
         return types.JsonPatchType.internal_attrs() + internal_attrs
 
 
@@ -684,6 +706,7 @@ class ClustersController(base.Controller):
                        action='cluster:update')
         policy.enforce(context, "cluster:update_health_status",
                        action="cluster:update_health_status")
+        api_utils.ensure_not_frozen(cluster)
         try:
             cluster_dict = cluster.as_dict()
             new_cluster = Cluster(**api_utils.apply_jsonpatch(cluster_dict,

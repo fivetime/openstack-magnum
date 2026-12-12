@@ -346,3 +346,146 @@ class TestClusterUpgrade(api_base.FunctionalTest):
                                            "X-Roles": "member"},
                                   expect_errors=True)
         self.assertEqual(409, response.status_code)
+
+
+class TestClusterFreeze(api_base.FunctionalTest):
+    FREEZE = {'status': 'FROZEN', 'at': '2026-12-12T10:00:00Z',
+              'reason': 'unpaid', 'changed_at': '2026-12-12T10:01:00Z'}
+
+    def setUp(self):
+        super(TestClusterFreeze, self).setUp()
+        self.cluster_obj = obj_utils.create_test_cluster(
+            self.context, name='cluster_example_A', node_count=3)
+        self.headers = {"Openstack-Api-Version": "container-infra 1.15",
+                        "X-Roles": "member,reader"}
+        self.rpc = {}
+        for name in ('cluster_freeze', 'cluster_unfreeze',
+                     'cluster_resize_async', 'cluster_upgrade',
+                     'cluster_update_async', 'cluster_delete_async',
+                     'nodegroup_create_async', 'nodegroup_update_async',
+                     'nodegroup_delete_async', 'rotate_ca_certificate',
+                     'credential_rotate'):
+            p = mock.patch.object(rpcapi.API, name)
+            self.rpc[name] = p.start()
+            self.addCleanup(p.stop)
+
+    def _freeze(self):
+        self.cluster_obj.freeze = self.FREEZE
+        self.cluster_obj.save()
+
+    def _be_admin(self):
+        self.context.is_admin = True
+        self.headers["X-Roles"] = "admin,member,reader"
+
+    def _action(self, action, body=None, **kwargs):
+        return self.post_json(
+            '/clusters/%s/actions/%s' % (self.cluster_obj.uuid, action),
+            body or {}, headers=self.headers, **kwargs)
+
+    def test_freeze(self):
+        self._be_admin()
+        response = self._action('freeze', {'reason': 'unpaid'})
+        self.assertEqual(202, response.status_code)
+        self.rpc['cluster_freeze'].assert_called_once_with(
+            self.cluster_obj.uuid, reason='unpaid')
+
+    def test_freeze_without_reason(self):
+        self._be_admin()
+        self.assertEqual(202, self._action('freeze').status_code)
+        self.rpc['cluster_freeze'].assert_called_once_with(
+            self.cluster_obj.uuid, reason=None)
+
+    def test_freeze_with_too_long_reason(self):
+        self._be_admin()
+        response = self._action('freeze', {'reason': 'a' * 256},
+                                expect_errors=True)
+        self.assertEqual(400, response.status_code)
+        self.rpc['cluster_freeze'].assert_not_called()
+
+    def test_unfreeze(self):
+        self._be_admin()
+        self.assertEqual(202, self._action('unfreeze').status_code)
+        self.rpc['cluster_unfreeze'].assert_called_once_with(
+            self.cluster_obj.uuid)
+
+    def test_owner_can_not_freeze_or_unfreeze(self):
+        for action in ('freeze', 'unfreeze'):
+            response = self._action(action, expect_errors=True)
+            self.assertEqual(403, response.status_code)
+            self.rpc['cluster_%s' % action].assert_not_called()
+
+    def test_old_microversion(self):
+        self._be_admin()
+        self.headers["Openstack-Api-Version"] = "container-infra 1.14"
+        for action in ('freeze', 'unfreeze'):
+            response = self._action(action, expect_errors=True)
+            self.assertEqual(400, response.status_code)
+            self.rpc['cluster_%s' % action].assert_not_called()
+
+    def test_show(self):
+        url = '/clusters/%s' % self.cluster_obj.uuid
+        response = self.get_json(url, headers=self.headers)
+        self.assertFalse(response['frozen'])
+        self.assertIsNone(response['freeze_status'])
+        self.assertIsNone(response['frozen_at'])
+
+        self._freeze()
+        response = self.get_json(url, headers=self.headers)
+        self.assertTrue(response['frozen'])
+        self.assertEqual('FROZEN', response['freeze_status'])
+        self.assertEqual('2026-12-12T10:00:00Z', response['frozen_at'])
+        self.assertEqual('unpaid', response['frozen_reason'])
+        listed = self.get_json('/clusters', headers=self.headers)
+        self.assertTrue(listed['clusters'][0]['frozen'])
+        self.assertNotIn('frozen_at', listed['clusters'][0])
+
+        self.headers["Openstack-Api-Version"] = "container-infra 1.14"
+        response = self.get_json(url, headers=self.headers)
+        self.assertNotIn('frozen', response)
+        self.assertNotIn('freeze_status', response)
+
+    def test_frozen_cluster_refuses_changes(self):
+        self._freeze()
+        uuid = self.cluster_obj.uuid
+        ng = obj_utils.create_test_nodegroup(
+            self.context, name='extra', cluster_id=uuid, is_default=False,
+            uuid='27e3153e-d5bf-4b7e-b517-fb518e17f34c',
+            project_id=self.cluster_obj.project_id)
+        template = self.cluster_obj.cluster_template_id
+        patch = [{'path': '/node_count', 'value': 4, 'op': 'replace'}]
+        kwargs = {'headers': self.headers, 'expect_errors': True}
+        responses = {
+            'resize': self._action('resize', {'node_count': 4},
+                                   expect_errors=True),
+            'upgrade': self._action('upgrade', {'cluster_template': template},
+                                    expect_errors=True),
+            'update': self.patch_json('/clusters/%s' % uuid, patch, **kwargs),
+            'nodegroup create': self.post_json(
+                '/clusters/%s/nodegroups' % uuid, {'name': 'new'}, **kwargs),
+            'nodegroup update': self.patch_json(
+                '/clusters/%s/nodegroups/%s' % (uuid, ng.uuid),
+                [{'path': '/max_node_count', 'value': 4, 'op': 'replace'}],
+                **kwargs),
+            'nodegroup delete': self.delete(
+                '/clusters/%s/nodegroups/%s' % (uuid, ng.uuid), **kwargs),
+            'rotate ca': self.patch_json('/certificates/%s' % uuid, {},
+                                         **kwargs),
+        }
+        self.assertEqual({name: 409 for name in responses},
+                         {k: r.status_code for k, r in responses.items()})
+        self.assertIn('is frozen',
+                      responses['resize'].json['errors'][0]['detail'])
+
+        self._be_admin()
+        response = self.patch_json('/credentials/%s' % uuid, {}, **kwargs)
+        self.assertEqual(409, response.status_code)
+        for name, method in self.rpc.items():
+            method.assert_not_called()
+
+    def test_frozen_cluster_can_be_deleted(self):
+        self._freeze()
+        response = self.delete('/clusters/%s' % self.cluster_obj.uuid,
+                               headers=self.headers)
+        self.assertEqual(204, response.status_code)
+        self.rpc['cluster_delete_async'].assert_called_once_with(
+            self.cluster_obj.uuid)

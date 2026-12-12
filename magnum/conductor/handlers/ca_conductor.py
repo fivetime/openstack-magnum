@@ -69,6 +69,7 @@ class Handler(object):
 
     def rotate_ca_certificate(self, context, cluster):
         LOG.info('start rotate_ca_certificate for cluster: %s', cluster.uuid)
+        conductor_utils.ensure_not_frozen(context, cluster)
 
         allow_update_status = (
             fields.ClusterStatus.CREATE_COMPLETE,

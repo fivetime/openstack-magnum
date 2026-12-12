@@ -72,6 +72,16 @@ class ClusterUpgradeRequest(base.APIBase):
     """The cluster_template UUID"""
 
 
+class ClusterFreezeRequest(base.APIBase):
+    """API object for handling freeze requests.
+
+    This class enforces type checking and value constraints.
+    """
+
+    reason = wtypes.StringType(max_length=255)
+    """Why the cluster is frozen, for the owner of the cluster to read"""
+
+
 class ActionsController(base.Controller):
     """REST controller for cluster actions."""
     def __init__(self):
@@ -79,7 +89,9 @@ class ActionsController(base.Controller):
 
     _custom_actions = {
         'resize': ['POST'],
-        'upgrade': ['POST']
+        'upgrade': ['POST'],
+        'freeze': ['POST'],
+        'unfreeze': ['POST'],
     }
 
     @base.Controller.api_version("1.7", "1.9")
@@ -105,6 +117,7 @@ class ActionsController(base.Controller):
         cluster = api_utils.get_resource('Cluster', cluster_ident)
         policy.enforce(context, 'cluster:resize', cluster,
                        action='cluster:resize')
+        api_utils.ensure_not_frozen(cluster)
 
         if (cluster_resize_req.nodegroup == wtypes.Unset or
                 not cluster_resize_req.nodegroup):
@@ -166,6 +179,7 @@ class ActionsController(base.Controller):
         cluster = api_utils.get_resource('Cluster', cluster_ident)
         policy.enforce(context, 'cluster:upgrade', cluster,
                        action='cluster:upgrade')
+        api_utils.ensure_not_frozen(cluster)
 
         new_cluster_template = api_utils.get_resource(
             'ClusterTemplate', cluster_upgrade_req.cluster_template)
@@ -192,3 +206,47 @@ class ActionsController(base.Controller):
             cluster_upgrade_req.max_batch_size,
             nodegroup)
         return ClusterID(cluster.uuid)
+
+    # NOTE: To find the method of any action, pecan reads all of them, which
+    # fails for one that has nothing for the requested version.
+    @base.Controller.api_version("1.7", "1.14")
+    @expose.expose(ClusterID, types.uuid_or_name,
+                   body=ClusterFreezeRequest, status_code=202)
+    def freeze(self, cluster_ident, cluster_freeze_req):
+        raise exception.ClusterFreezeNotSupported()
+
+    @base.Controller.api_version("1.15")  # noqa
+    @expose.expose(ClusterID, types.uuid_or_name,
+                   body=ClusterFreezeRequest, status_code=202)
+    def freeze(self, cluster_ident, cluster_freeze_req):  # noqa
+        """Stop everything that a cluster runs, and keep all of its data.
+
+        :param cluster_ident: UUID of a cluster or logical name of the cluster.
+        """
+        cluster = self._get_cluster_as_admin(cluster_ident, 'cluster:freeze')
+        pecan.request.rpcapi.cluster_freeze(
+            cluster.uuid, reason=cluster_freeze_req.reason or None)
+        return ClusterID(cluster.uuid)
+
+    @base.Controller.api_version("1.7", "1.14")
+    @expose.expose(ClusterID, types.uuid_or_name, status_code=202)
+    def unfreeze(self, cluster_ident):
+        raise exception.ClusterFreezeNotSupported()
+
+    @base.Controller.api_version("1.15")  # noqa
+    @expose.expose(ClusterID, types.uuid_or_name, status_code=202)
+    def unfreeze(self, cluster_ident):  # noqa
+        """Start a frozen cluster again.
+
+        :param cluster_ident: UUID of a cluster or logical name of the cluster.
+        """
+        cluster = self._get_cluster_as_admin(cluster_ident, 'cluster:unfreeze')
+        pecan.request.rpcapi.cluster_unfreeze(cluster.uuid)
+        return ClusterID(cluster.uuid)
+
+    @staticmethod
+    def _get_cluster_as_admin(cluster_ident, action):
+        context = pecan.request.context
+        policy.enforce(context, action, action=action)
+        context.all_tenants = True
+        return api_utils.get_resource('Cluster', cluster_ident)

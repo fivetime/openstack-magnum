@@ -443,6 +443,20 @@ class FlavorZeroRootVolumeNotSupported(NotSupported):
                 "when boot_volume_size is zero.")
 
 
+class ClusterFrozen(Conflict):
+    message = _("Cluster %(cluster)s is frozen.")
+
+
+class ClusterFreezeNotSupported(NotSupported):
+    message = _("Freezing or unfreezing a cluster is not supported in the "
+                "provided microversion.")
+
+
+class ClusterFreezeNotAllowed(Conflict):
+    message = _("Cluster %(cluster)s can not be frozen or unfrozen while its "
+                "status is %(status)s.")
+
+
 class ClusterUpgradeNotSupported(NotSupported):
     message = _("Cluster upgrade is not supported in the "
                 "provided microversion.")

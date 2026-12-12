@@ -20,11 +20,18 @@ from pycadf import eventfactory
 from pycadf import resource
 from wsme import types as wtypes
 
+from magnum.common import exception
 from magnum.common import rpc
+from magnum import objects
 from magnum.objects import cluster
 from magnum.objects import cluster_template
 from magnum.objects import fields
 from magnum.objects import nodegroup
+
+
+# CADF has no better words, and no constants for these two.
+ACTION_FREEZE = 'disable'
+ACTION_UNFREEZE = 'enable'
 
 
 def retrieve_cluster(context, cluster_ident):
@@ -118,6 +125,9 @@ def _get_event_target(cluster_obj=None):
                 'master_addresses': cluster_obj.master_addresses,
                 'node_count': cluster_obj.node_count,
                 'master_count': cluster_obj.master_count,
+                'freeze_status': cluster_obj.freeze_status,
+                'frozen_at': (cluster_obj.freeze or {}).get('at'),
+                'frozen_reason': (cluster_obj.freeze or {}).get('reason'),
             },
             name='cluster_data'
         ))
@@ -125,12 +135,15 @@ def _get_event_target(cluster_obj=None):
     return resource.Resource(typeURI='service/magnum/cluster')
 
 
-def notify_about_cluster_operation(context, action, outcome, cluster_obj=None):
+def notify_about_cluster_operation(context, action, outcome, cluster_obj=None,
+                                   operation=None):
     """Send a notification about cluster operation.
 
     :param action: CADF action being audited
     :param outcome: CADF outcome
     :param cluster_obj: the cluster the notification is related to
+    :param operation: the last part of the event type, the action by default.
+                      CADF has a fixed list of actions.
     """
     notifier = rpc.get_notifier()
 
@@ -143,7 +156,7 @@ def notify_about_cluster_operation(context, action, outcome, cluster_obj=None):
         observer=resource.Resource(typeURI='service/magnum/cluster'))
     service = 'magnum'
     event_type = '%(service)s.cluster.%(action)s' % {
-        'service': service, 'action': action}
+        'service': service, 'action': operation or action}
     payload = event.as_dict()
 
     if outcome == taxonomy.OUTCOME_FAILURE:
@@ -152,6 +165,35 @@ def notify_about_cluster_operation(context, action, outcome, cluster_obj=None):
         method = notifier.info
 
     method(context, event_type, payload)
+
+
+def ensure_not_frozen(context, cluster):
+    """Refuse to change a frozen cluster.
+
+    The API checks this too, but the cluster may have been frozen since.
+    """
+    if objects.Cluster.get_by_uuid(context, cluster.uuid).freeze_status:
+        raise exception.ClusterFrozen(cluster=cluster.uuid)
+
+
+def notify_about_freeze(context, cluster, old_freeze_status):
+    """Send a notification if the cluster got frozen or unfrozen.
+
+    :param old_freeze_status: the freeze status before the last update
+    """
+    new = cluster.freeze_status
+    if cluster.status.startswith('DELETE'):
+        return
+    if (old_freeze_status == fields.ClusterFreezeStatus.FREEZING and
+            new == fields.ClusterFreezeStatus.FROZEN):
+        notify_about_cluster_operation(
+            context, ACTION_FREEZE, taxonomy.OUTCOME_SUCCESS,
+            cluster, operation='freeze')
+    elif (old_freeze_status == fields.ClusterFreezeStatus.UNFREEZING and
+            new is None):
+        notify_about_cluster_operation(
+            context, ACTION_UNFREEZE, taxonomy.OUTCOME_SUCCESS,
+            cluster, operation='unfreeze')
 
 
 def _get_nodegroup_object(context, cluster, node_count, is_master=False):

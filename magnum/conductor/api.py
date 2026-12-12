@@ -97,6 +97,12 @@ class API(rpc_service.API):
                           max_batch_size=max_batch_size,
                           nodegroup=nodegroup)
 
+    def cluster_freeze(self, uuid, reason=None):
+        return self._call('cluster_freeze', uuid=uuid, reason=reason)
+
+    def cluster_unfreeze(self, uuid):
+        return self._call('cluster_unfreeze', uuid=uuid)
+
     # Federation Operations
 
     def federation_create(self, federation, create_timeout):

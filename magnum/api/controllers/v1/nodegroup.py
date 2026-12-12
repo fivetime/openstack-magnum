@@ -457,6 +457,7 @@ class NodeGroupController(base.Controller):
         policy.enforce(context, 'nodegroup:create', action='nodegroup:create')
 
         cluster = api_utils.get_resource('Cluster', cluster_id)
+        api_utils.ensure_not_frozen(cluster)
         # Before we start, we need to check that the cluster has an
         # api_address. If not, just fail.
         if 'api_address' not in cluster or not cluster.api_address:
@@ -515,6 +516,7 @@ class NodeGroupController(base.Controller):
         :param values: a json document to update a nodegroup.
         """
         cluster = api_utils.get_resource('Cluster', cluster_id)
+        api_utils.ensure_not_frozen(cluster)
         nodegroup = self._patch(cluster.uuid, nodegroup_id, patch)
         pecan.request.rpcapi.nodegroup_update_async(cluster, nodegroup)
         return NodeGroup.convert(nodegroup)
@@ -531,6 +533,7 @@ class NodeGroupController(base.Controller):
         context = pecan.request.context
         policy.enforce(context, 'nodegroup:delete', action='nodegroup:delete')
         cluster = api_utils.get_resource('Cluster', cluster_id)
+        api_utils.ensure_not_frozen(cluster)
         nodegroup = objects.NodeGroup.get(context, cluster.uuid, nodegroup_id)
         if nodegroup.is_default:
             raise exception.DeletingDefaultNGNotSupported()

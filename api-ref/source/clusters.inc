@@ -383,3 +383,57 @@ Response Example
 
 .. literalinclude:: samples/cluster-upgrade-resp.json
    :language: javascript
+
+Freeze a cluster
+================
+
+.. rest_method:: POST /v1/clusters/{cluster_ident}/actions/freeze
+
+Stop everything that a cluster runs, and keep all of its data. Only for
+administrators. The owner can still read and delete the cluster, every other
+change is refused with the status 409.
+
+The body is ``{"reason": "unpaid"}`` or ``{}``. The response comes before the
+work is done: ``freeze_status`` is ``FREEZING`` and then ``FROZEN``.
+
+.. versionadded:: 1.15
+
+Response Codes
+--------------
+
+.. rest_status_code:: success status.yaml
+
+   - 202
+
+.. rest_status_code:: error status.yaml
+
+   - 400
+   - 401
+   - 403
+   - 404
+   - 409
+
+Unfreeze a cluster
+==================
+
+.. rest_method:: POST /v1/clusters/{cluster_ident}/actions/unfreeze
+
+Start a frozen cluster again. Only for administrators. The request has no body.
+``freeze_status`` is ``UNFREEZING`` and then ``null``.
+
+.. versionadded:: 1.15
+
+Response Codes
+--------------
+
+.. rest_status_code:: success status.yaml
+
+   - 202
+
+.. rest_status_code:: error status.yaml
+
+   - 400
+   - 401
+   - 403
+   - 404
+   - 409

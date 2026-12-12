@@ -14,6 +14,7 @@ from oslo_log import log as logging
 
 from magnum.common import exception
 from magnum.common import profiler
+from magnum.conductor import utils as conductor_utils
 import magnum.conf
 from magnum.drivers.common import driver
 from magnum.i18n import _
@@ -44,6 +45,7 @@ class Handler(object):
         super(Handler, self).__init__()
 
     def credential_rotate(self, context, cluster):
+        conductor_utils.ensure_not_frozen(context, cluster)
         if cluster.status not in ALLOWED_CLUSTER_STATES:
             operation = _(
                 f'{__name__} when cluster status is "{cluster.status}"')

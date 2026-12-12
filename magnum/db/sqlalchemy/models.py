@@ -134,6 +134,7 @@ class Cluster(Base):
     fixed_subnet = Column(String(255))
     floating_ip_enabled = Column(Boolean, default=True)
     master_lb_enabled = Column(Boolean, default=False)
+    freeze = Column(JSONEncodedDict)
 
 
 class ClusterTemplate(Base):

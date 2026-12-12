@@ -289,6 +289,26 @@ class Driver(object, metaclass=abc.ABCMeta):
         raise NotImplementedError("Subclasses must implement "
                                   "'delete_nodegroup'.")
 
+    def freeze_cluster(self, context, cluster, reason=None):
+        """Stop everything that the cluster runs, and keep all of its data.
+
+        The driver sets ``cluster.freeze`` and the status UPDATE_IN_PROGRESS
+        before it returns. The work itself is done by update_cluster_status(),
+        which is called until the status is UPDATE_COMPLETE, and from then on
+        periodically.
+        """
+        raise NotImplementedError(
+            "Driver does not support freezing clusters.")
+
+    def unfreeze_cluster(self, context, cluster):
+        """Start again what freeze_cluster() stopped.
+
+        As for freeze_cluster(), the work is done by update_cluster_status().
+        It clears ``cluster.freeze`` once the cluster works again.
+        """
+        raise NotImplementedError(
+            "Driver does not support freezing clusters.")
+
     def rotate_credential(self, context, cluster):
         raise NotImplementedError(
             "Driver does not support credential rotate.")

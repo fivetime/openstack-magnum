@@ -20,6 +20,7 @@ from oslo_log import log as logging
 
 from magnum.common import exception
 from magnum.common import profiler
+from magnum.conductor import utils as conductor_utils
 import magnum.conf
 from magnum.drivers.common import driver
 from magnum.i18n import _
@@ -55,6 +56,7 @@ def allowed_operation(func):
         # of the cluster. If the cluster is in a status
         # that does not allow nodegroup creation we just
         # fail.
+        conductor_utils.ensure_not_frozen(context, cluster)
         if ('status' in nodegroup
                 and nodegroup.status not in ALLOWED_NODEGROUP_STATES):
             operation = _(
@@ -115,6 +117,7 @@ class Handler(object):
 
     def nodegroup_delete(self, context, cluster, nodegroup):
         LOG.debug("nodegroup_conductor nodegroup_delete")
+        conductor_utils.ensure_not_frozen(context, cluster)
         cluster.status = fields.ClusterStatus.UPDATE_IN_PROGRESS
         cluster.save()
         nodegroup.status = fields.ClusterStatus.DELETE_IN_PROGRESS

@@ -192,6 +192,28 @@ rules = [
                 'method': 'POST'
             }
         ]
+    ),
+    policy.DocumentedRuleDefault(
+        name=CLUSTER % 'freeze',
+        check_str=base.RULE_ADMIN_API,
+        description='Freeze a cluster of any project.',
+        operations=[
+            {
+                'path': '/v1/clusters/{cluster_ident}/actions/freeze',
+                'method': 'POST'
+            }
+        ]
+    ),
+    policy.DocumentedRuleDefault(
+        name=CLUSTER % 'unfreeze',
+        check_str=base.RULE_ADMIN_API,
+        description='Unfreeze a cluster of any project.',
+        operations=[
+            {
+                'path': '/v1/clusters/{cluster_ident}/actions/unfreeze',
+                'method': 'POST'
+            }
+        ]
     )
 
 ]

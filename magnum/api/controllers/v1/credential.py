@@ -58,6 +58,7 @@ class CredentialsController(base.Controller):
                        action='credential:rotate')
 
         cluster = api_utils.get_resource('Cluster', cluster_ident)
+        api_utils.ensure_not_frozen(cluster)
         # NOTE(northcottmt): Perform rotation synchronously as there aren't any
         # slow apply/upgrade operations to do
         pecan.request.rpcapi.credential_rotate(cluster)

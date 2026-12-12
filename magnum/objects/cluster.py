@@ -59,8 +59,9 @@ class Cluster(base.MagnumPersistentObject, base.MagnumObject,
     # Version 1.23  Added etcd_ca_cert_ref and front_proxy_ca_cert_ref
     # Version 1.24  Removed trust_id, trustee_username, trustee_password,
     #               trustee_user_id
+    # Version 1.25  Added freeze
 
-    VERSION = '1.24'
+    VERSION = '1.25'
 
     dbapi = dbapi.get_instance()
 
@@ -95,6 +96,9 @@ class Cluster(base.MagnumPersistentObject, base.MagnumObject,
         'fixed_subnet': fields.StringField(nullable=True),
         'floating_ip_enabled': fields.BooleanField(default=True),
         'master_lb_enabled': fields.BooleanField(default=False),
+        # Empty unless the cluster is frozen, else a dict with the keys
+        # status (ClusterFreezeStatus), at, reason and changed_at.
+        'freeze': fields.DictOfStringsField(nullable=True),
     }
 
     @staticmethod
@@ -160,6 +164,13 @@ class Cluster(base.MagnumPersistentObject, base.MagnumObject,
         # master nodegroup.
         filters = {'role': 'master', 'is_default': True}
         return NodeGroup.list(self._context, self.uuid, filters=filters)[0]
+
+    @property
+    def freeze_status(self):
+        """A ClusterFreezeStatus, or None for a cluster that is not frozen."""
+        if not self.obj_attr_is_set('freeze') or not self.freeze:
+            return None
+        return self.freeze['status']
 
     @property
     def node_count(self):
@@ -363,6 +374,9 @@ class Cluster(base.MagnumPersistentObject, base.MagnumObject,
         for field in self.fields:
             if self.obj_attr_is_set(field) and self[field] != current[field]:
                 self[field] = current[field]
+        # What was just read must not be written back by the next save(): the
+        # cluster may have been frozen or unfrozen in between.
+        self.obj_reset_changes(['freeze'])
 
     def obj_load_attr(self, attrname):
         if attrname not in LAZY_LOADED_ATTRS:

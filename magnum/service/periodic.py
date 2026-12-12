@@ -67,12 +67,19 @@ class ClusterUpdateJob(object):
         LOG.debug("Updating status for cluster %s", self.cluster.uuid)
         # get the driver for the cluster
         cdriver = driver.Driver.get_driver_for_cluster(self.ctx, self.cluster)
+        freeze_status = self.cluster.freeze_status
         # ask the driver to sync status
         cdriver.update_cluster_status(self.ctx, self.cluster)
 
         LOG.debug("Status for cluster %s updated to %s (%s)",
                   self.cluster.uuid, self.cluster.status,
                   self.cluster.status_reason)
+        conductor_utils.notify_about_freeze(self.ctx, self.cluster,
+                                            freeze_status)
+        if (self.cluster.freeze_status and
+                not self.cluster.status.startswith("DELETE")):
+            # The status is about the freeze, not about an update.
+            raise loopingcall.LoopingCallDone()
         # status update notifications
         if self.cluster.status.endswith("_COMPLETE"):
             conductor_utils.notify_about_cluster_operation(
@@ -101,7 +108,29 @@ class ClusterHealthUpdateJob(object):
         self.ctx = ctx
         self.cluster = cluster
 
+    def _update_frozen_cluster(self):
+        """Keep a frozen cluster frozen.
+
+        Nobody can say how healthy it is. The driver looks whether everything
+        is still stopped, and resumes a freeze that an error interrupted.
+        """
+        freeze_status = self.cluster.freeze_status
+        cdriver = driver.Driver.get_driver_for_cluster(self.ctx, self.cluster)
+        cdriver.update_cluster_status(self.ctx, self.cluster)
+        conductor_utils.notify_about_freeze(self.ctx, self.cluster,
+                                            freeze_status)
+
+        unknown = objects.fields.ClusterHealthStatus.UNKNOWN
+        if self.cluster.health_status != unknown:
+            self.cluster.health_status = unknown
+            self.cluster.health_status_reason = {}
+            self.cluster.save()
+
     def _update_health_status(self):
+        if (self.cluster.freeze_status and
+                not self.cluster.status.startswith("DELETE")):
+            return self._update_frozen_cluster()
+
         monitor = monitors.create_monitor(self.ctx, self.cluster)
         if monitor is None:
             return

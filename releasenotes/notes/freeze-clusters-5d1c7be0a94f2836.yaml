@@ -1,0 +1,19 @@
+---
+features:
+  - |
+    An administrator can freeze a cluster with
+    ``POST /v1/clusters/{cluster_ident}/actions/freeze`` and unfreeze it with
+    ``POST /v1/clusters/{cluster_ident}/actions/unfreeze``, from microversion
+    1.15 on. Freezing stops everything that the cluster runs and keeps all of
+    its data, for example while its bills are not paid. The owner can still
+    read and delete a frozen cluster, every other change is refused with the
+    status 409. The notifications are ``magnum.cluster.freeze`` and
+    ``magnum.cluster.unfreeze``. Drivers have to implement
+    ``freeze_cluster()`` and ``unfreeze_cluster()``; none of the drivers in
+    this repository does.
+upgrade:
+  - |
+    Run ``magnum-db-manage upgrade``: the table ``cluster`` has the new column
+    ``freeze``. The version of the Cluster object is now 1.25. Upgrade the
+    conductors before the API services, since an older conductor does not
+    accept it.
