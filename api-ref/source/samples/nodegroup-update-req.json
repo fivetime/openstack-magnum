@@ -1,0 +1,7 @@
+[
+   {
+      "path": "/max_node_count",
+      "value": 8,
+      "op": "replace"
+   }
+]

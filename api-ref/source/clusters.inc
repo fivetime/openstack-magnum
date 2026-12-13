@@ -41,6 +41,8 @@ Request
   - keypair: keypair_id
   - master_flavor_id: master_flavor_id
   - labels: labels
+  - merge_labels: merge_labels
+  - docker_volume_size: docker_volume_size
   - flavor_id: flavor_id
   - fixed_subnet: fixed_subnet
   - fixed_network: fixed_network
@@ -90,6 +92,16 @@ Response Codes
    - 401
    - 403
 
+Request
+-------
+
+.. rest_parameters:: parameters.yaml
+
+  - limit: limit
+  - marker: marker
+  - sort_key: sort_key
+  - sort_dir: sort_dir
+
 Response
 --------
 
@@ -101,6 +113,12 @@ Response
   - uuid: cluster_id
   - links: links
   - stack_id: stack_id
+  - cluster_id: cluster_cluster_id
+  - health_status: health_status
+  - labels: labels
+  - docker_volume_size: docker_volume_size
+  - master_flavor_id: master_flavor_id
+  - flavor_id: flavor_id
   - keypair: keypair_id
   - master_count: master_count
   - cluster_template_id: clustertemplate_id
@@ -115,6 +133,44 @@ Response Example
 
 .. literalinclude:: samples/cluster-get-all-resp.json
    :language: javascript
+
+List all clusters with details
+==============================
+
+.. rest_method:: GET /v1/clusters/detail
+
+List all clusters in Magnum. Each one has the attributes that
+``GET /v1/clusters/{cluster_ident}`` returns, except for ``faults``.
+
+Response Codes
+--------------
+
+.. rest_status_code:: success status.yaml
+
+   - 200
+
+.. rest_status_code:: error status.yaml
+
+   - 401
+   - 403
+
+Request
+-------
+
+.. rest_parameters:: parameters.yaml
+
+  - limit: limit
+  - marker: marker
+  - sort_key: sort_key
+  - sort_dir: sort_dir
+
+Response
+--------
+
+.. rest_parameters:: parameters.yaml
+
+  - X-Openstack-Request-Id: request_id
+  - clusters: cluster_list
 
 Show details of a cluster
 =========================
@@ -169,6 +225,22 @@ Response
   - floating_ip_enabled: floating_ip_enabled_cluster
   - master_lb_enabled: master_lb_enabled_cluster
   - name: name
+  - labels: labels
+  - labels_overridden: labels_overridden
+  - labels_added: labels_added
+  - labels_skipped: labels_skipped
+  - health_status: health_status
+  - health_status_reason: health_status_reason
+  - cluster_id: cluster_cluster_id
+  - container_version: container_version
+  - docker_volume_size: docker_volume_size
+  - flavor_id: flavor_id
+  - master_flavor_id: master_flavor_id
+  - fixed_network: fixed_network
+  - fixed_subnet: fixed_subnet
+  - project_id: project_id_body
+  - user_id: user_id
+  - faults: faults
   - frozen: frozen
   - freeze_status: freeze_status
   - frozen_at: frozen_at
@@ -283,7 +355,9 @@ Resize a cluster
 
 .. rest_method:: POST /v1/clusters/{cluster_ident}/actions/resize
 
-Resize a cluster.
+Change the number of nodes of a node group.
+
+.. versionadded:: 1.7
 
 Response Codes
 --------------
@@ -294,6 +368,7 @@ Response Codes
 
 .. rest_status_code:: error status.yaml
 
+   - 400
    - 401
    - 403
    - 404
@@ -311,8 +386,9 @@ Request
 
 .. note::
 
-   The nodegroup is just a placeholder for future. It hasn't been supported
-   in Magnum now.
+   Without ``nodegroup``, the default worker node group is resized. The new
+   number of nodes must be within the limits of the node group. Zero is
+   possible since the microversion 1.10.
 
 Request Example
 ----------------
@@ -340,7 +416,9 @@ Upgrade a cluster
 
 .. rest_method:: POST /v1/clusters/{cluster_ident}/actions/upgrade
 
-Resize a cluster.
+Upgrade a cluster to another cluster template.
+
+.. versionadded:: 1.8
 
 Response Codes
 --------------
@@ -351,6 +429,7 @@ Response Codes
 
 .. rest_status_code:: error status.yaml
 
+   - 400
    - 401
    - 403
    - 404
@@ -368,8 +447,9 @@ Request
 
 .. note::
 
-   The nodegroup is just a placeholder for future. It hasn't been supported
-   in Magnum now.
+   Without ``nodegroup``, the default worker node group is upgraded. Node
+   groups that were added to the cluster can only be upgraded to the cluster
+   template that the cluster already has.
 
 Request Example
 ----------------

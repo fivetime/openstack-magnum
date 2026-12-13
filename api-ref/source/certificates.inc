@@ -104,7 +104,7 @@ Response Example
 Rotate the CA certificate for a cluster
 ===========================================
 
-.. rest_method:: PATCH /v1/certificates/
+.. rest_method:: PATCH /v1/certificates/{cluster_ident}
 
 Rotate the CA certificate for a cluster and invalidate all user
 certificates.
@@ -119,10 +119,22 @@ Response Codes
 .. rest_status_code:: error status.yaml
 
    - 400
+   - 401
+   - 403
+   - 404
+   - 409
 
 Request
 -------
 
 .. rest_parameters:: parameters.yaml
 
-   - cluster: cluster_id
+  - cluster_ident: cluster_ident
+
+Response
+--------
+
+.. rest_parameters:: parameters.yaml
+
+  - X-Openstack-Request-Id: request_id
+  - uuid: cluster_id

@@ -1,0 +1,15 @@
+{
+   "nodegroups": [
+      {
+         "uuid": "2cbc4bda-434e-4082-88d8-0332bb0ef0e3",
+         "name": "pool2",
+         "role": "worker",
+         "is_default": false,
+         "node_count": 2,
+         "flavor_id": "m1.large",
+         "image_id": "fb9b5b8c-1d35-4c65-a0a3-2c1f0ff5dbfa",
+         "status": "CREATE_COMPLETE",
+         "stack_id": "kube-abcde"
+      }
+   ]
+}

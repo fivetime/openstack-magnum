@@ -178,6 +178,44 @@ Response Example
 .. literalinclude:: samples/clustertemplate-get-all-resp.json
    :language: javascript
 
+List all cluster templates with details
+=======================================
+
+.. rest_method:: GET /v1/clustertemplates/detail
+
+List all cluster templates in Magnum. Each one has the attributes that
+``GET /v1/clustertemplates/{clustertemplate_ident}`` returns.
+
+Response Codes
+--------------
+
+.. rest_status_code:: success status.yaml
+
+   - 200
+
+.. rest_status_code:: error status.yaml
+
+   - 401
+   - 403
+
+Request
+-------
+
+.. rest_parameters:: parameters.yaml
+
+  - limit: limit
+  - marker: marker
+  - sort_key: sort_key
+  - sort_dir: sort_dir
+
+Response
+--------
+
+.. rest_parameters:: parameters.yaml
+
+  - X-Openstack-Request-Id: request_id
+  - clustertemplates: clustertemplate_list
+
 Show details of a cluster template
 ==================================
 
