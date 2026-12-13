@@ -67,15 +67,13 @@ class ClusterUpdateJob(object):
         LOG.debug("Updating status for cluster %s", self.cluster.uuid)
         # get the driver for the cluster
         cdriver = driver.Driver.get_driver_for_cluster(self.ctx, self.cluster)
-        freeze_status = self.cluster.freeze_status
         # ask the driver to sync status
-        cdriver.update_cluster_status(self.ctx, self.cluster)
+        operation = cdriver.update_cluster_status(self.ctx, self.cluster)
 
         LOG.debug("Status for cluster %s updated to %s (%s)",
                   self.cluster.uuid, self.cluster.status,
                   self.cluster.status_reason)
-        conductor_utils.notify_about_freeze(self.ctx, self.cluster,
-                                            freeze_status)
+        conductor_utils.notify_about_freeze(self.ctx, self.cluster, operation)
         if (self.cluster.freeze_status and
                 not self.cluster.status.startswith("DELETE")):
             # The status is about the freeze, not about an update.
@@ -114,11 +112,9 @@ class ClusterHealthUpdateJob(object):
         Nobody can say how healthy it is. The driver looks whether everything
         is still stopped, and resumes a freeze that an error interrupted.
         """
-        freeze_status = self.cluster.freeze_status
         cdriver = driver.Driver.get_driver_for_cluster(self.ctx, self.cluster)
-        cdriver.update_cluster_status(self.ctx, self.cluster)
-        conductor_utils.notify_about_freeze(self.ctx, self.cluster,
-                                            freeze_status)
+        operation = cdriver.update_cluster_status(self.ctx, self.cluster)
+        conductor_utils.notify_about_freeze(self.ctx, self.cluster, operation)
 
         unknown = objects.fields.ClusterHealthStatus.UNKNOWN
         if self.cluster.health_status != unknown:

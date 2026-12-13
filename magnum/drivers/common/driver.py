@@ -295,7 +295,8 @@ class Driver(object, metaclass=abc.ABCMeta):
         The driver sets ``cluster.freeze`` and the status UPDATE_IN_PROGRESS
         before it returns. The work itself is done by update_cluster_status(),
         which is called until the status is UPDATE_COMPLETE, and from then on
-        periodically.
+        periodically. The one call that completes the freeze returns 'freeze',
+        so that there is one notification about it.
         """
         raise NotImplementedError(
             "Driver does not support freezing clusters.")
@@ -304,7 +305,8 @@ class Driver(object, metaclass=abc.ABCMeta):
         """Start again what freeze_cluster() stopped.
 
         As for freeze_cluster(), the work is done by update_cluster_status().
-        It clears ``cluster.freeze`` once the cluster works again.
+        It clears ``cluster.freeze`` once the cluster works again, and this
+        call returns 'unfreeze'.
         """
         raise NotImplementedError(
             "Driver does not support freezing clusters.")

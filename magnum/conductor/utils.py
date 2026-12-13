@@ -176,24 +176,16 @@ def ensure_not_frozen(context, cluster):
         raise exception.ClusterFrozen(cluster=cluster.uuid)
 
 
-def notify_about_freeze(context, cluster, old_freeze_status):
+def notify_about_freeze(context, cluster, operation):
     """Send a notification if the cluster got frozen or unfrozen.
 
-    :param old_freeze_status: the freeze status before the last update
+    :param operation: what Driver.update_cluster_status() returned
     """
-    new = cluster.freeze_status
-    if cluster.status.startswith('DELETE'):
-        return
-    if (old_freeze_status == fields.ClusterFreezeStatus.FREEZING and
-            new == fields.ClusterFreezeStatus.FROZEN):
+    actions = {'freeze': ACTION_FREEZE, 'unfreeze': ACTION_UNFREEZE}
+    if operation in actions:
         notify_about_cluster_operation(
-            context, ACTION_FREEZE, taxonomy.OUTCOME_SUCCESS,
-            cluster, operation='freeze')
-    elif (old_freeze_status == fields.ClusterFreezeStatus.UNFREEZING and
-            new is None):
-        notify_about_cluster_operation(
-            context, ACTION_UNFREEZE, taxonomy.OUTCOME_SUCCESS,
-            cluster, operation='unfreeze')
+            context, actions[operation], taxonomy.OUTCOME_SUCCESS, cluster,
+            operation=operation)
 
 
 def _get_nodegroup_object(context, cluster, node_count, is_master=False):

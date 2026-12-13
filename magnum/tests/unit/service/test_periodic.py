@@ -307,10 +307,12 @@ class PeriodicTestCase(base.TestCase):
                          self.cluster4.health_status_reason)
 
     def _run_frozen(self, task, status, before, after,
-                    status_after=cluster_status.UPDATE_COMPLETE):
+                    status_after=cluster_status.UPDATE_COMPLETE,
+                    operation=None):
         def update_cluster_status(ctx, cluster):
             cluster.status = status_after
             cluster.freeze = after and {'status': after, 'at': 'now'}
+            return operation
 
         self.cluster3.status = status
         self.cluster3.freeze = {'status': before, 'at': 'now'}
@@ -331,6 +333,12 @@ class PeriodicTestCase(base.TestCase):
     def test_frozen(self):
         self.assertEqual(['magnum.cluster.freeze'], self._run_frozen(
             'sync_cluster_status', cluster_status.UPDATE_IN_PROGRESS,
+            'FREEZING', 'FROZEN', operation='freeze'))
+
+    def test_frozen_by_another_conductor(self):
+        # This one has waited for the lock, with an object from before.
+        self.assertEqual([], self._run_frozen(
+            'sync_cluster_status', cluster_status.UPDATE_IN_PROGRESS,
             'FREEZING', 'FROZEN'))
 
     def test_still_freezing(self):
@@ -341,7 +349,8 @@ class PeriodicTestCase(base.TestCase):
     def test_unfrozen(self):
         self.assertEqual(['magnum.cluster.unfreeze'], self._run_frozen(
             'sync_cluster_status', cluster_status.UPDATE_IN_PROGRESS,
-            'UNFREEZING', None, cluster_status.UPDATE_IN_PROGRESS))
+            'UNFREEZING', None, cluster_status.UPDATE_IN_PROGRESS,
+            operation='unfreeze'))
 
     @mock.patch('magnum.conductor.monitors.create_monitor')
     def test_health_of_frozen_cluster(self, mock_create_monitor):
