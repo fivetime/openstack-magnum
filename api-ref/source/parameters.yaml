@@ -252,6 +252,44 @@ floating_ip_enabled_cluster:
   in: body
   required: false
   type: boolean
+freeze_reason:
+  description: |
+    Why the cluster is frozen, at most 255 characters. The owner of the
+    cluster can read it.
+  in: body
+  required: false
+  type: string
+freeze_status:
+  description: |
+    ``FREEZING`` while the cluster is being stopped, ``FROZEN``,
+    ``UNFREEZING`` while it is being started again, or ``null`` for a cluster
+    that is not frozen.
+  in: body
+  required: true
+  type: string
+  min_version: 1.15
+frozen:
+  description: |
+    Whether the cluster is frozen. It is also ``true`` while ``freeze_status``
+    is ``FREEZING`` or ``UNFREEZING``.
+  in: body
+  required: true
+  type: boolean
+  min_version: 1.15
+frozen_at:
+  description: |
+    The date and time when the freeze was requested, or ``null``.
+  in: body
+  required: true
+  type: string
+  min_version: 1.15
+frozen_reason:
+  description: |
+    The reason that was given for the freeze, or ``null``.
+  in: body
+  required: true
+  type: string
+  min_version: 1.15
 hidden:
   description: |
     Indicates whether the ClusterTemplate is hidden or not, the default

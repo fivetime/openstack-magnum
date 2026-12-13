@@ -107,6 +107,8 @@ Response
   - node_count: node_count
   - create_timeout: create_timeout
   - name: name
+  - frozen: frozen
+  - freeze_status: freeze_status
 
 Response Example
 ----------------
@@ -167,6 +169,10 @@ Response
   - floating_ip_enabled: floating_ip_enabled_cluster
   - master_lb_enabled: master_lb_enabled_cluster
   - name: name
+  - frozen: frozen
+  - freeze_status: freeze_status
+  - frozen_at: frozen_at
+  - frozen_reason: frozen_reason
 
 Response Example
 ----------------
@@ -233,6 +239,7 @@ Response Codes
    - 401
    - 403
    - 404
+   - 409
 
 Request
 -------
@@ -389,12 +396,20 @@ Freeze a cluster
 
 .. rest_method:: POST /v1/clusters/{cluster_ident}/actions/freeze
 
-Stop everything that a cluster runs, and keep all of its data. Only for
-administrators. The owner can still read and delete the cluster, every other
-change is refused with the status 409.
+Stop everything that a cluster runs, and keep all of its data. By default only
+administrators can do this.
 
-The body is ``{"reason": "unpaid"}`` or ``{}``. The response comes before the
-work is done: ``freeze_status`` is ``FREEZING`` and then ``FROZEN``.
+The request is asynchronous. ``freeze_status`` of the cluster is ``FREEZING``
+until everything has stopped, and then ``FROZEN``. Meanwhile ``status`` is
+``UPDATE_IN_PROGRESS`` and then ``UPDATE_COMPLETE``. Freezing a frozen cluster
+changes nothing.
+
+A frozen cluster can be read and deleted. Every other change of the cluster,
+its node groups, its certificates or its credential is refused with the status
+409, for administrators too.
+
+The request itself fails with the status 409 if the cluster is being deleted,
+or if its creation has only just begun.
 
 .. versionadded:: 1.15
 
@@ -412,14 +427,50 @@ Response Codes
    - 403
    - 404
    - 409
+
+Request
+-------
+
+.. rest_parameters:: parameters.yaml
+
+  - cluster_ident: cluster_ident
+  - reason: freeze_reason
+
+.. note::
+
+   Without a reason, send ``{}`` as the body.
+
+Request Example
+----------------
+
+.. literalinclude:: samples/cluster-freeze-req.json
+   :language: javascript
+
+Response
+--------
+
+.. rest_parameters:: parameters.yaml
+
+  - X-Openstack-Request-Id: request_id
+  - uuid: cluster_id
+
+Response Example
+----------------
+
+.. literalinclude:: samples/cluster-freeze-resp.json
+   :language: javascript
 
 Unfreeze a cluster
 ==================
 
 .. rest_method:: POST /v1/clusters/{cluster_ident}/actions/unfreeze
 
-Start a frozen cluster again. Only for administrators. The request has no body.
-``freeze_status`` is ``UNFREEZING`` and then ``null``.
+Start a frozen cluster again. By default only administrators can do this. A
+freeze that isn't complete yet can be undone as well.
+
+The request is asynchronous. ``freeze_status`` of the cluster is
+``UNFREEZING`` until it works again, and then ``null``. Unfreezing a cluster
+that isn't frozen changes nothing.
 
 .. versionadded:: 1.15
 
@@ -437,3 +488,28 @@ Response Codes
    - 403
    - 404
    - 409
+
+Request
+-------
+
+.. rest_parameters:: parameters.yaml
+
+  - cluster_ident: cluster_ident
+
+.. note::
+
+   The request has no body.
+
+Response
+--------
+
+.. rest_parameters:: parameters.yaml
+
+  - X-Openstack-Request-Id: request_id
+  - uuid: cluster_id
+
+Response Example
+----------------
+
+.. literalinclude:: samples/cluster-freeze-resp.json
+   :language: javascript

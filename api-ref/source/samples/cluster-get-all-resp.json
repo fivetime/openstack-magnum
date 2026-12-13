@@ -19,7 +19,9 @@
          "master_count":1,
          "create_timeout":60,
          "node_count":1,
-         "name":"k8s"
+         "name":"k8s",
+         "frozen":false,
+         "freeze_status":null
       }
    ]
 }

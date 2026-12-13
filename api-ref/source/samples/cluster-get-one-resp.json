@@ -29,5 +29,9 @@
    ],
    "status_reason":"Stack CREATE completed successfully",
    "create_timeout":60,
-   "name":"k8s"
+   "name":"k8s",
+   "frozen":false,
+   "freeze_status":null,
+   "frozen_at":null,
+   "frozen_reason":null
 }
