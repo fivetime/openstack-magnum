@@ -316,7 +316,9 @@ class Handler(object):
             fields.ClusterStatus.ROLLBACK_COMPLETE,
             fields.ClusterStatus.SNAPSHOT_COMPLETE,
             fields.ClusterStatus.CHECK_COMPLETE,
-            fields.ClusterStatus.ADOPT_COMPLETE
+            fields.ClusterStatus.ADOPT_COMPLETE,
+            # A cluster must not be stuck after a failed upgrade.
+            fields.ClusterStatus.UPDATE_FAILED,
         )
         if cluster.status not in allow_update_status:
             conductor_utils.notify_about_cluster_operation(
@@ -342,6 +344,7 @@ class Handler(object):
                                            max_batch_size, nodegroup, rollback)
             cluster.status = fields.ClusterStatus.UPDATE_IN_PROGRESS
             nodegroup.status = fields.ClusterStatus.UPDATE_IN_PROGRESS
+            nodegroup.status_reason = None
             cluster.status_reason = None
         except exception.NotSupported:
             # If upgrade isn't support by the driver, nothing took place.

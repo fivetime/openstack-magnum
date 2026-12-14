@@ -259,6 +259,22 @@ class Driver(object, metaclass=abc.ABCMeta):
         # Base driver does not support resizing masters.
         raise exception.MasterNGResizeNotSupported()
 
+    def validate_cluster_upgrade(self, context, cluster, cluster_template,
+                                 max_batch_size, nodegroup):
+        """Validate a Cluster upgrade request synchronously in magnum-api.
+
+        Drivers can override this method and raise a MagnumException
+        (such as InvalidParameterValue) to reject invalid requests with an
+        HTTP 4xx response before anything is changed.
+
+        :param context: RequestContext for the API request.
+        :param cluster: Existing Cluster object.
+        :param cluster_template: Target ClusterTemplate object for the upgrade.
+        :param max_batch_size: Requested max_batch_size (or None).
+        :param nodegroup: Target NodeGroup object being upgraded.
+        """
+        return None
+
     @abc.abstractmethod
     def create_federation(self, context, federation):
         raise NotImplementedError("Subclasses must implement "

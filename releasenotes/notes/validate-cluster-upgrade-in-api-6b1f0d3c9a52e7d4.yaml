@@ -1,0 +1,14 @@
+---
+features:
+  - |
+    Added ``validate_cluster_upgrade`` to ``magnum.drivers.common.driver.Driver``.
+    The API calls it before it hands an upgrade to the conductor, so that a
+    driver can reject the request with a 4xx error and the cluster stays as it
+    is.
+fixes:
+  - |
+    Upgrading a cluster without ``max_batch_size`` no longer fails with a 500
+    error.
+  - |
+    The upgrade of a cluster in ``UPDATE_FAILED`` can be retried now. A resize
+    was already possible in that status, an upgrade was not.

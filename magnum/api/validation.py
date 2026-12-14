@@ -18,6 +18,7 @@ import decorator
 import pecan
 
 from openstack import exceptions as sdk_exceptions
+from oslo_log import log as logging
 
 from magnum.api import utils as api_utils
 from magnum.common import clients
@@ -28,6 +29,13 @@ from magnum.i18n import _
 from magnum import objects
 
 CONF = magnum.conf.CONF
+LOG = logging.getLogger(__name__)
+
+_MISSING_DRIVER_EXCEPTIONS = (
+    exception.ClusterTypeNotSupported,
+    exception.ClusterDriverNotSupported,
+    exception.ClusterTypeBetaNotEnabled,
+)
 
 cluster_update_allowed_properties = set(['node_count', 'health_status',
                                          'health_status_reason'])
@@ -116,6 +124,23 @@ def enforce_cluster_master_size_supported():
         return func(*args, **kwargs)
 
     return wrapper
+
+
+def get_driver_for_cluster(context, cluster, ignore_missing=False):
+    """Resolve the driver for a Cluster.
+
+    When ignore_missing is True and no matching driver is loaded or enabled,
+    log a warning and return None so operations on legacy resources are not
+    blocked.
+    """
+    try:
+        return driver.Driver.get_driver_for_cluster(context, cluster)
+    except _MISSING_DRIVER_EXCEPTIONS as exc:
+        if not ignore_missing:
+            raise
+        LOG.warning("Skipping driver validation for cluster %s: %s",
+                    cluster.uuid, exc)
+        return None
 
 
 def enforce_cluster_volume_storage_size():

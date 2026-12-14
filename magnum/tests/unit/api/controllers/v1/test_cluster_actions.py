@@ -15,6 +15,7 @@ from unittest import mock
 from oslo_utils import uuidutils
 
 from magnum.common import context as magnum_context
+from magnum.common import exception
 from magnum.conductor import api as rpcapi
 import magnum.conf
 from magnum.tests.unit.api import base as api_base
@@ -205,6 +206,11 @@ class TestClusterUpgrade(api_base.FunctionalTest):
         self.mock_cluster_upgrade = p.start()
         self.mock_cluster_upgrade.side_effect = self._sim_rpc_cluster_upgrade
         self.addCleanup(p.stop)
+        # Not a driver that happens to be installed.
+        p = mock.patch(
+            'magnum.drivers.common.driver.Driver.get_driver_for_cluster')
+        self.mock_get_driver = p.start()
+        self.addCleanup(p.stop)
 
     def _sim_rpc_cluster_upgrade(self, cluster, cluster_template, batch_size,
                                  nodegroup):
@@ -221,6 +227,38 @@ class TestClusterUpgrade(api_base.FunctionalTest):
                                            "container-infra 1.8",
                                            "X-Roles": "member"})
         self.assertEqual(202, response.status_code)
+
+    def test_upgrade_without_max_batch_size(self):
+        self.test_upgrade()
+        # What is not in the request can't be sent to the conductor as it is.
+        self.assertIsNone(self.mock_cluster_upgrade.call_args[0][2])
+
+    def test_upgrade_rejected_by_driver(self):
+        validate = self.mock_get_driver.return_value.validate_cluster_upgrade
+        validate.side_effect = exception.InvalidParameterValue(
+            err="can't be downgraded")
+        response = self.post_json(
+            '/clusters/%s/actions/upgrade' % self.cluster_obj.uuid,
+            {"cluster_template": "test_2", "max_batch_size": 2},
+            headers={"Openstack-Api-Version": "container-infra 1.8",
+                     "X-Roles": "member"},
+            expect_errors=True)
+        self.assertEqual(400, response.status_code)
+        self.assertIn("can't be downgraded",
+                      response.json['errors'][0]['detail'])
+        _, cluster, template, max_batch_size, nodegroup = (
+            validate.call_args[0])
+        self.assertEqual(self.cluster_obj.uuid, cluster.uuid)
+        self.assertEqual(self.cluster_template2.uuid, template.uuid)
+        self.assertEqual(2, max_batch_size)
+        self.assertTrue(nodegroup.is_default)
+        self.mock_cluster_upgrade.assert_not_called()
+
+    def test_upgrade_without_driver_in_api(self):
+        self.mock_get_driver.side_effect = exception.ClusterDriverNotSupported(
+            driver_name='missing')
+        self.test_upgrade()
+        self.mock_cluster_upgrade.assert_called_once()
 
     def test_upgrade_cluster_as_admin(self):
         token_info = {
