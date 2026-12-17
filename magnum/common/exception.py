@@ -433,6 +433,16 @@ class MasterNGResizeNotSupported(NotSupported):
                 "by this driver.")
 
 
+class NodeGroupFlavorNotSupported(NotSupported):
+    message = _("Changing the flavor of this nodegroup is not supported "
+                "by this driver.")
+
+
+class NodeGroupFlavorNotAcceptable(NotSupported):
+    message = _("Changing the flavor of a nodegroup is not supported in the "
+                "provided microversion.")
+
+
 class ZeroNodeCountNotSupported(NotSupported):
     message = _("Resizing a nodegroup to zero is not supported in the "
                 "provided microversion.")

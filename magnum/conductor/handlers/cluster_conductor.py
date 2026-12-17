@@ -229,7 +229,8 @@ class Handler(object):
         return cluster
 
     def cluster_resize(self, context, cluster,
-                       node_count, nodes_to_remove, nodegroup):
+                       node_count, nodes_to_remove, nodegroup,
+                       flavor_id=None):
         LOG.debug('cluster_conductor cluster_resize')
         conductor_utils.ensure_not_frozen(context, cluster)
 
@@ -272,9 +273,20 @@ class Handler(object):
         # Backup the old node count so that we can restore it
         # in case of an exception.
         old_node_count = nodegroup.node_count
+        old_flavor_id = nodegroup.flavor_id
+        old_flavors = (cluster.master_flavor_id, cluster.flavor_id)
+
+        # Only drivers that can replace the nodes get a new flavor.
+        kwargs = {'flavor_id': flavor_id} if flavor_id else {}
 
         # Resize cluster
         try:
+            if flavor_id:
+                nodegroup.flavor_id = flavor_id
+                if nodegroup.role == 'master':
+                    cluster.master_flavor_id = flavor_id
+                elif nodegroup.is_default:
+                    cluster.flavor_id = flavor_id
             nodegroup.node_count = node_count
             nodegroup.status = fields.ClusterStatus.UPDATE_IN_PROGRESS
             nodegroup.save()
@@ -283,12 +295,15 @@ class Handler(object):
                 cluster)
             cluster_driver.resize_cluster(context, cluster, resize_manager,
                                           node_count, nodes_to_remove,
-                                          nodegroup)
+                                          nodegroup, **kwargs)
             cluster.status = fields.ClusterStatus.UPDATE_IN_PROGRESS
             cluster.status_reason = None
         except Exception as e:
             cluster.status = fields.ClusterStatus.UPDATE_FAILED
             cluster.status_reason = str(e)
+            if flavor_id:
+                cluster.master_flavor_id, cluster.flavor_id = old_flavors
+                nodegroup.flavor_id = old_flavor_id
             cluster.save()
             nodegroup.node_count = old_node_count
             nodegroup.status = fields.ClusterStatus.UPDATE_FAILED

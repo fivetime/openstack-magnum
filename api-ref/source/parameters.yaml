@@ -734,6 +734,14 @@ report_count:
   in: body
   required: true
   type: integer
+resize_flavor_id:
+  description: |
+    The nova flavor ID or name that the nodes of the node group get. All of
+    them are replaced.
+  in: body
+  required: false
+  type: string
+  min_version: 1.16
 server_type:
   description: |
     The servers in the cluster can be ``vm`` or ``baremetal``. This

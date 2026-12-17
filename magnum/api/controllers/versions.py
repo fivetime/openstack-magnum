@@ -38,10 +38,11 @@ REST_API_VERSION_HISTORY = """REST API Version History:
     * 1.13 - Add cluster_id field to cluster, deprecate stack_id
     * 1.14 - Add node_labels and node_taints to nodegroup
     * 1.15 - Add freeze and unfreeze API
+    * 1.16 - Add flavor_id to the resize API
 """
 
 BASE_VER = '1.1'
-CURRENT_MAX_VER = '1.15'
+CURRENT_MAX_VER = '1.16'
 
 
 class Version(object):

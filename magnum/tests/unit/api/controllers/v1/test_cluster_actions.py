@@ -185,6 +185,87 @@ class TestClusterResize(api_base.FunctionalTest):
         self.assertEqual(202, response.status_code)
 
 
+class TestClusterResizeFlavor(api_base.FunctionalTest):
+
+    def setUp(self):
+        super(TestClusterResizeFlavor, self).setUp()
+        self.cluster_obj = obj_utils.create_test_cluster(
+            self.context, name='cluster_example_A', node_count=3)
+        self.driver = mock.MagicMock()
+        for target, kwargs in (
+                ('magnum.api.controllers.v1.cluster_actions.Driver.'
+                 'get_driver_for_cluster', {'return_value': self.driver}),
+                ('magnum.common.clients.OpenStackClients', {})):
+            p = mock.patch(target, **kwargs)
+            setattr(self, target.split('.')[-1], p.start())
+            self.addCleanup(p.stop)
+        p = mock.patch.object(rpcapi.API, 'cluster_resize_async')
+        self.mock_resize = p.start()
+        self.addCleanup(p.stop)
+        flavors = []
+        for name, disk in (('m1.large', 40), ('m1.diskless', 0)):
+            flavor = mock.Mock(id=name + '-id', disk=disk)
+            flavor.name = name
+            flavors.append(flavor)
+        nova = self.OpenStackClients.return_value.nova.return_value
+        nova.flavors.return_value = flavors
+
+    def _resize(self, version='1.16', **body):
+        return self.post_json(
+            '/clusters/%s/actions/resize' % self.cluster_obj.uuid,
+            dict({'node_count': 1,
+                  'nodegroup': self.cluster_obj.default_ng_master.uuid},
+                 **body),
+            headers={'Openstack-Api-Version': 'container-infra ' + version,
+                     'X-Roles': 'member'},
+            expect_errors=True)
+
+    def test_flavor(self):
+        response = self._resize(flavor_id='m1.large')
+
+        self.assertEqual(202, response.status_code)
+        args = self.driver.validate_nodegroup_flavor.call_args.args
+        self.assertEqual('master', args[2].role)
+        self.assertEqual(('m1.large', 1), args[3:])
+        self.assertEqual({'flavor_id': 'm1.large'},
+                         self.mock_resize.call_args.kwargs)
+
+    def test_without_flavor(self):
+        response = self._resize()
+
+        self.assertEqual(202, response.status_code)
+        self.driver.validate_nodegroup_flavor.assert_not_called()
+        # Conductors of an older release don't know the argument.
+        self.assertEqual({}, self.mock_resize.call_args.kwargs)
+
+    def test_flavor_old_microversion(self):
+        response = self._resize(version='1.15', flavor_id='m1.large')
+
+        self.assertEqual(400, response.status_code)
+        self.mock_resize.assert_not_called()
+
+    def test_unknown_flavor(self):
+        response = self._resize(flavor_id='unknown')
+
+        self.assertEqual(400, response.status_code)
+        self.mock_resize.assert_not_called()
+
+    def test_flavor_without_disk(self):
+        response = self._resize(flavor_id='m1.diskless')
+
+        self.assertEqual(400, response.status_code)
+        self.mock_resize.assert_not_called()
+
+    def test_flavor_that_the_driver_refuses(self):
+        self.driver.validate_nodegroup_flavor.side_effect = (
+            exception.NodeGroupFlavorNotSupported())
+
+        response = self._resize(flavor_id='m1.large')
+
+        self.assertEqual(400, response.status_code)
+        self.mock_resize.assert_not_called()
+
+
 class TestClusterUpgrade(api_base.FunctionalTest):
     def setUp(self):
         super(TestClusterUpgrade, self).setUp()

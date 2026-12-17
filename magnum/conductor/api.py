@@ -65,21 +65,23 @@ class API(rpc_service.API):
                    rollback=rollback)
 
     def cluster_resize(self, cluster, node_count, nodes_to_remove,
-                       nodegroup, rollback=False):
+                       nodegroup, rollback=False, **kwargs):
 
         return self._call('cluster_resize',
                           cluster=cluster,
                           node_count=node_count,
                           nodes_to_remove=nodes_to_remove,
-                          nodegroup=nodegroup)
+                          nodegroup=nodegroup,
+                          **kwargs)
 
     def cluster_resize_async(self, cluster, node_count, nodes_to_remove,
-                             nodegroup, rollback=False):
+                             nodegroup, rollback=False, **kwargs):
         return self._cast('cluster_resize',
                           cluster=cluster,
                           node_count=node_count,
                           nodes_to_remove=nodes_to_remove,
-                          nodegroup=nodegroup)
+                          nodegroup=nodegroup,
+                          **kwargs)
 
     def cluster_upgrade(self, cluster, cluster_template, max_batch_size,
                         nodegroup):

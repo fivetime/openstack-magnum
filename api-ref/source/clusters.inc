@@ -355,7 +355,7 @@ Resize a cluster
 
 .. rest_method:: POST /v1/clusters/{cluster_ident}/actions/resize
 
-Change the number of nodes of a node group.
+Change the number of nodes of a node group, and optionally their flavor.
 
 .. versionadded:: 1.7
 
@@ -383,12 +383,16 @@ Request
   - node_count: node_count
   - nodes_to_remove: nodes_to_remove
   - nodegroup: nodegroup
+  - flavor_id: resize_flavor_id
 
 .. note::
 
    Without ``nodegroup``, the default worker node group is resized. The new
    number of nodes must be within the limits of the node group. Zero is
    possible since the microversion 1.10.
+
+   With ``flavor_id``, the driver replaces all the nodes of the node group,
+   one after the other. It may need quota for one more node during that time.
 
 Request Example
 ----------------

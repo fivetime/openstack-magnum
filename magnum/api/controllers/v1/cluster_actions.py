@@ -14,15 +14,20 @@ import pecan
 import wsme
 from wsme import types as wtypes
 
+from magnum.api import attr_validator
 from magnum.api.controllers import base
 from magnum.api.controllers.v1 import types
 from magnum.api import expose
 from magnum.api import utils as api_utils
 from magnum.api import validation
+from magnum.common import clients
 from magnum.common import exception
 from magnum.common import policy
+import magnum.conf
 from magnum.drivers.common.driver import Driver
 from magnum import objects
+
+CONF = magnum.conf.CONF
 
 
 class ClusterID(wtypes.Base):
@@ -55,6 +60,9 @@ class ClusterResizeRequest(base.APIBase):
 
     nodegroup = wtypes.StringType(min_length=1, max_length=255)
     """Group of nodes to be uprgaded (master or node)"""
+
+    flavor_id = wtypes.StringType(min_length=1, max_length=255)
+    """New flavor of the nodes, which replaces all of them"""
 
 
 class ClusterUpgradeRequest(base.APIBase):
@@ -147,12 +155,40 @@ class ActionsController(base.Controller):
             cluster_driver.validate_master_resize(
                 cluster_resize_req.node_count)
 
+        kwargs = {}
+        if cluster_resize_req.flavor_id:
+            self._validate_new_flavor(
+                context, cluster, nodegroup, cluster_resize_req)
+            # NOTE: A conductor of an older release does not know this
+            # argument, so only send it if it is needed.
+            kwargs['flavor_id'] = cluster_resize_req.flavor_id
+
         pecan.request.rpcapi.cluster_resize_async(
             cluster,
             cluster_resize_req.node_count,
             cluster_resize_req.nodes_to_remove,
-            nodegroup)
+            nodegroup,
+            **kwargs)
         return ClusterID(cluster.uuid)
+
+    @staticmethod
+    def _validate_new_flavor(context, cluster, nodegroup, cluster_resize_req):
+        if pecan.request.version.minor < 16:
+            raise exception.NodeGroupFlavorNotAcceptable()
+
+        flavor_id = cluster_resize_req.flavor_id
+        boot_volume_size = (nodegroup.labels or {}).get(
+            'boot_volume_size', (cluster.labels or {}).get(
+                'boot_volume_size', CONF.cinder.default_boot_volume_size))
+        cli = clients.OpenStackClients(context)
+        attr_validator.validate_flavor(cli, flavor_id)
+        attr_validator.validate_flavor_root_volume_size(
+            cli, flavor_id, boot_volume_size)
+
+        cluster_driver = Driver.get_driver_for_cluster(context, cluster)
+        cluster_driver.validate_nodegroup_flavor(
+            context, cluster.obj_clone(), nodegroup.obj_clone(),
+            flavor_id, cluster_resize_req.node_count)
 
     @base.Controller.api_version("1.7", "1.7")
     @expose.expose(ClusterID, types.uuid_or_name,

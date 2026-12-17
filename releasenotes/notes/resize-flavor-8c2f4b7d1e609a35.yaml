@@ -1,0 +1,13 @@
+---
+features:
+  - |
+    ``POST /v1/clusters/{cluster_ident}/actions/resize`` accepts ``flavor_id``
+    from microversion 1.16 on, to change the flavor of the nodes of a
+    nodegroup, for example to give the control plane more CPU and memory.
+    Drivers have to implement ``validate_nodegroup_flavor()`` and accept the
+    argument ``flavor_id`` in ``resize_cluster()``; none of the drivers in this
+    repository does, they refuse the request with the status 400.
+upgrade:
+  - |
+    Upgrade the conductors before the API services, since an older conductor
+    does not accept a resize request with a flavor.

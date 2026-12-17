@@ -259,6 +259,22 @@ class Driver(object, metaclass=abc.ABCMeta):
         # Base driver does not support resizing masters.
         raise exception.MasterNGResizeNotSupported()
 
+    def validate_nodegroup_flavor(self, context, cluster, nodegroup, flavor_id,
+                                  node_count):
+        """Validate a new flavor for a NodeGroup synchronously in magnum-api.
+
+        Drivers that can replace the nodes of a NodeGroup override this, and
+        raise a MagnumException for the flavors that they refuse. Their
+        resize_cluster() then gets the argument flavor_id.
+
+        :param context: RequestContext for the API request.
+        :param cluster: Existing Cluster object.
+        :param nodegroup: Existing NodeGroup object, with its current flavor.
+        :param flavor_id: Name or ID of the new flavor.
+        :param node_count: Number of nodes after the resize.
+        """
+        raise exception.NodeGroupFlavorNotSupported()
+
     def validate_cluster_upgrade(self, context, cluster, cluster_template,
                                  max_batch_size, nodegroup):
         """Validate a Cluster upgrade request synchronously in magnum-api.

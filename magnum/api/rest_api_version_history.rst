@@ -140,3 +140,13 @@ user documentation.
   and keeps all of its data, and unfreeze it. Clusters have the new fields
   frozen, freeze_status, frozen_at and frozen_reason. A frozen cluster can be
   read and deleted. Every other change is refused with the status 409.
+
+1.16
+----
+
+  Add flavor_id to the resize API
+
+  Resizing a cluster can also change the flavor of the nodes of a nodegroup,
+  for example to give the control plane more CPU and memory. The driver
+  replaces all the nodes of the nodegroup. Drivers that can't do this refuse
+  the request with the status 400.
